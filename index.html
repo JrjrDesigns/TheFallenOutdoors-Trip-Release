@@ -41,6 +41,9 @@ button.small{min-height:36px;font-size:14px;padding:0 14px;border-width:1px}
 #msg.err{color:var(--red);font-weight:600}
 #msg.ok{color:#146c2e;font-weight:600}
 .note{font-size:13px;color:var(--muted);margin-top:8px}
+.consent{display:flex;gap:12px;align-items:flex-start;margin-top:20px;padding:12px;border:1px solid var(--line);border-radius:6px;font-size:15px;font-weight:400;color:var(--ink)}
+.consent.bad{border-color:var(--red);background:#fdeeee}
+.consent input{width:24px;height:24px;flex:none;margin:0;accent-color:var(--navy)}
 [hidden]{display:none!important}
 </style>
 </head>
@@ -85,12 +88,14 @@ button.small{min-height:36px;font-size:14px;padding:0 14px;border-width:1px}
   <div class="row"><button type="button" class="small" id="clear">Clear signature</button></div>
 </div>
 
+<label class="consent" id="consentwrap" for="consent"><input type="checkbox" id="consent"><span>I agree to sign this release electronically, and that my electronic signature has the same effect as a handwritten signature.</span></label>
+
 <div class="row" style="margin-top:26px">
   <button type="button" class="primary" id="send" hidden>Send signed form</button>
   <button type="button" class="primary" id="download">Download signed PDF</button>
 </div>
 <p id="msg" role="status" aria-live="polite"></p>
-<p class="note">Nothing you enter is uploaded or stored. Your signed form is created on this device as a PDF for you to send to your Fallen Outdoors representative.</p>
+<p class="note">Your signed PDF will show your IP address, the date and time you signed, and your device type. Your IP address is looked up when this page opens. Nothing you type or sign is uploaded or stored; the PDF is created on this device for you to send to your Fallen Outdoors representative.</p>
 </form>
 </main>
 
@@ -509,6 +514,20 @@ if(q.get('location'))$('event_location').value=q.get('location');
 if(/^\d{4}-\d{2}-\d{2}$/.test(q.get('date')||''))$('event_date').value=q.get('date');
 $('participant_name').addEventListener('change',e=>{if(!$('printed_name').value)$('printed_name').value=e.target.value;});
 
+// IP address for the signature record, looked up when the page opens
+let ipAddr='';
+async function lookupIp(){if(ipAddr)return;
+  const get=async(u,pick)=>{const c=new AbortController(),t=setTimeout(()=>c.abort(),4000);try{const r=await fetch(u,{signal:c.signal,cache:'no-store'});const j=await r.json();return pick(j)||'';}catch(_){return'';}finally{clearTimeout(t);}};
+  const ok=v=>/^[0-9a-fA-F:.]{7,45}$/.test(v)?v:'';
+  ipAddr=ok(await get('https://api.ipify.org?format=json',j=>j.ip))||ok(await get('https://api64.ipify.org?format=json',j=>j.ip))||ok(await get('https://ipapi.co/json/',j=>j.ip));}
+lookupIp();
+function device(){const u=navigator.userAgent;
+  const d=/iPhone/.test(u)?'iPhone':/iPad/.test(u)?'iPad':/Android/.test(u)?'Android':/Macintosh/.test(u)?'Mac':/Windows/.test(u)?'Windows PC':/Linux/.test(u)?'Linux':'Unknown device';
+  const b=/Edg\//.test(u)?'Edge':/CriOS|Chrome\//.test(u)?'Chrome':/FxiOS|Firefox\//.test(u)?'Firefox':/Safari\//.test(u)?'Safari':'browser';
+  return d+', '+b;}
+function stamp(){const n=new Date(),p=v=>String(v).padStart(2,'0'),o=-n.getTimezoneOffset(),a=Math.abs(o);
+  return n.getFullYear()+'-'+p(n.getMonth()+1)+'-'+p(n.getDate())+' '+p(n.getHours())+':'+p(n.getMinutes())+':'+p(n.getSeconds())+' (UTC'+(o<0?'-':'+')+p(Math.floor(a/60))+':'+p(a%60)+')';}
+
 // Signature pad
 const cv=$('sig'),ctx=cv.getContext('2d');let drawing=false,signed=false,last=null;
 function size(){const r=cv.getBoundingClientRect(),d=window.devicePixelRatio||1;
@@ -520,7 +539,7 @@ size();let rw=cv.getBoundingClientRect().width;
 window.addEventListener('resize',()=>{const w=cv.getBoundingClientRect().width;if(Math.abs(w-rw)>1){rw=w;size();}});
 const pt=e=>{const r=cv.getBoundingClientRect();return{x:e.clientX-r.left,y:e.clientY-r.top};};
 cv.addEventListener('pointerdown',e=>{e.preventDefault();drawing=true;last=pt(e);try{cv.setPointerCapture(e.pointerId);}catch(_){}
-  ctx.beginPath();ctx.arc(last.x,last.y,1.2,0,7);ctx.fillStyle='#10182b';ctx.fill();signed=true;$('sigwrap').classList.remove('bad');});
+  ctx.beginPath();ctx.arc(last.x,last.y,1.2,0,7);ctx.fillStyle='#10182b';ctx.fill();signed=true;$('sigwrap').classList.remove('bad');lookupIp();});
 cv.addEventListener('pointermove',e=>{if(!drawing)return;e.preventDefault();const p=pt(e);ctx.beginPath();ctx.moveTo(last.x,last.y);ctx.lineTo(p.x,p.y);ctx.stroke();last=p;});
 ['pointerup','pointercancel','pointerleave'].forEach(n=>cv.addEventListener(n,()=>{drawing=false;}));
 $('clear').addEventListener('click',()=>{ctx.save();ctx.setTransform(1,0,0,1,0,0);ctx.clearRect(0,0,cv.width,cv.height);ctx.restore();signed=false;});
@@ -530,8 +549,11 @@ function validate(){let first=null;
   $('sigwrap').classList.toggle('bad',!signed);
   if(first){say('Fill in the highlighted fields, then try again.','err');first.focus();return false;}
   if(!signed){say('Draw your signature in the box, then try again.','err');cv.scrollIntoView({block:'center'});return false;}
+  $('consentwrap').classList.toggle('bad',!$('consent').checked);
+  if(!$('consent').checked){say('Check the box to agree to sign electronically, then try again.','err');return false;}
   return true;}
 ids.forEach(id=>$(id).addEventListener('input',e=>e.target.classList.remove('bad')));
+$('consent').addEventListener('change',()=>$('consentwrap').classList.remove('bad'));
 
 const MONTHS=['January','February','March','April','May','June','July','August','September','October','November','December'];
 const ord=n=>n+(n%100>10&&n%100<14?'th':['th','st','nd','rd'][n%10]||'th');
@@ -584,6 +606,10 @@ function build(){
   y+=56;doc.text('The Fallen Outdoors Representative:',L,y);
   y+=32;doc.text('Printed Name:',L,y);doc.line(L+72,y+3,L+372,y+3);
   y+=36;doc.text('Signature:',L,y);doc.line(L+72,y+3,L+372,y+3);
+  doc.setDrawColor(150);doc.setLineWidth(0.5);doc.rect(L,636,MW,74);doc.setDrawColor(0);
+  doc.setFont('helvetica','bold');doc.setFontSize(8.5);doc.text('Electronic signature record',L+10,651);
+  doc.setFont('helvetica','normal');
+  ['The signer agreed to sign this release electronically.','Signed: '+stamp(),'IP address: '+(ipAddr||'not available'),'Device: '+device()].forEach((t,i)=>doc.text(t,L+10,664+i*12));
   doc.setFontSize(9);doc.text('2',W/2,752,{align:'center'});
   const name='TFO Trip Release - '+$('printed_name').value.trim().replace(/[^\w \-.]/g,'')+'.pdf';
   return{doc,name};}
