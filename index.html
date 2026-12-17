@@ -44,6 +44,9 @@ button.small{min-height:36px;font-size:14px;padding:0 14px;border-width:1px}
 .consent{display:flex;gap:12px;align-items:flex-start;margin-top:20px;padding:12px;border:1px solid var(--line);border-radius:6px;font-size:15px;font-weight:400;color:var(--ink)}
 .consent.bad{border-color:var(--red);background:#fdeeee}
 .consent input{width:24px;height:24px;flex:none;margin:0;accent-color:var(--navy)}
+button.messenger{background:#0866ff;border-color:#0866ff;color:#fff}
+.steps{margin:12px 0 0;padding:12px 12px 12px 34px;border:1px solid var(--line);border-radius:6px;font-size:15px}
+.inapp{margin:0 0 18px;padding:12px;border-left:4px solid #f2a900;background:#fff8e1;font-size:14px}
 [hidden]{display:none!important}
 </style>
 </head>
@@ -57,6 +60,8 @@ button.small{min-height:36px;font-size:14px;padding:0 14px;border-width:1px}
     <p class="sub"><b>Trip Release</b> &nbsp;·&nbsp; 522 W Riverside Av, Spokane, WA 99201</p>
   </div>
 </header>
+
+<p class="inapp" id="inapp" hidden>You are viewing this inside the Messenger or Facebook app. If a button at the bottom does nothing, tap the <b>⋯</b> menu at the top and choose <b>Open in browser</b>, then fill the form there.</p>
 
 <form id="form" novalidate>
 <h2>Event</h2>
@@ -91,9 +96,15 @@ button.small{min-height:36px;font-size:14px;padding:0 14px;border-width:1px}
 <label class="consent" id="consentwrap" for="consent"><input type="checkbox" id="consent"><span>I agree to sign this release electronically, and that my electronic signature has the same effect as a handwritten signature.</span></label>
 
 <div class="row" style="margin-top:26px">
-  <button type="button" class="primary" id="send" hidden>Send signed form</button>
+  <button type="button" class="messenger" id="msgr" hidden>Send back in Messenger</button>
   <button type="button" class="primary" id="download">Download signed PDF</button>
 </div>
+<p class="note" id="msgrhelp" hidden>Send back in Messenger opens your phone's share options. Choose <b>Messenger</b>, then pick the person who sent you this form.</p>
+<ol class="steps" id="steps" hidden>
+  <li>Your signed PDF was saved to this device.</li>
+  <li>Go back to your Messenger chat.</li>
+  <li>Tap the <b>+</b> or paperclip, choose the PDF, and send it.</li>
+</ol>
 <p id="msg" role="status" aria-live="polite"></p>
 <p class="note">Your signed PDF will show your IP address, the date and time you signed, and your device type. Your IP address is looked up when this page opens. Nothing you type or sign is uploaded or stored; the PDF is created on this device for you to send to your Fallen Outdoors representative.</p>
 </form>
@@ -619,15 +630,20 @@ function makeFile(){const o=build();return{o,file:new File([o.doc.output('blob')
 function ready(){if(!window.jspdf){say('The PDF tool did not load. Open this file in a web browser such as Chrome, Safari or Edge and try again.','err');return false;}return validate();}
 
 $('download').addEventListener('click',()=>{if(!ready())return;
-  try{const o=build();o.doc.save(o.name);say('Saved. Send the PDF to your Fallen Outdoors representative.','ok');}
+  try{const o=build();o.doc.save(o.name);say('Saved. Now send the PDF to your Fallen Outdoors representative.','ok');}
   catch(e){say('The PDF could not be created. Reload this page and try again.','err');}});
 
-// On phones, offer the share sheet so the signed PDF can go straight to text or email
+// Messenger: a web page cannot drop a file into a chat, so hand the PDF to the phone's share options
+let canShareFiles=false;
 try{const probe=new File([new Blob(['x'],{type:'application/pdf'})],'x.pdf',{type:'application/pdf'});
-  if(navigator.canShare&&navigator.canShare({files:[probe]})){$('send').hidden=false;$('download').classList.remove('primary');}}catch(_){}
-$('send').addEventListener('click',async()=>{if(!ready())return;
-  try{const {o,file}=makeFile();await navigator.share({files:[file],title:o.name.replace('.pdf','')});say('Shared. Thank you.','ok');}
-  catch(e){if(e&&e.name==='AbortError')return;say('Sharing did not work on this device. Use Download signed PDF instead.','err');}});
+  canShareFiles=!!(navigator.canShare&&navigator.canShare({files:[probe]}));}catch(_){}
+if(canShareFiles){$('msgr').hidden=false;$('msgrhelp').hidden=false;$('download').classList.remove('primary');}
+if(/FBAN|FBAV|FB_IAB|Messenger/i.test(navigator.userAgent))$('inapp').hidden=false;
+$('msgr').addEventListener('click',async()=>{if(!ready())return;$('steps').hidden=true;
+  try{const {o,file}=makeFile();await navigator.share({files:[file]});say('Done. Thank you.','ok');}
+  catch(e){if(e&&e.name==='AbortError'){say('Nothing was sent. Tap Send back in Messenger to try again.','');return;}
+    say('Sharing did not work here. Tap Download signed PDF, then attach it in Messenger.','err');}});
+$('download').addEventListener('click',()=>{if(msg.className==='ok')$('steps').hidden=false;});
 })();
 </script>
 </body>
